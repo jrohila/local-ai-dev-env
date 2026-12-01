@@ -1,0 +1,15 @@
+{
+  "workbench.startupEditor": "none",
+  "telemetry.telemetryLevel": "off",
+  "java.jdt.ls.java.home": "/usr/lib/jvm/temurin-25-jdk-amd64",
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-25",
+      "path": "/usr/lib/jvm/temurin-25-jdk-amd64",
+      "default": true
+    }
+  ],
+  "terminal.integrated.defaultProfile.linux": "bash",
+  "files.autoSave": "afterDelay",
+  "security.workspace.trust.enabled": false
+}
