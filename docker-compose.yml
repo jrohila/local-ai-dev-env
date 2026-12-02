@@ -1,5 +1,6 @@
 services:
   lmstudio:
+    profiles: ["lmstudio"]
     build:
       context: ./lmstudio
       dockerfile: Dockerfile
@@ -11,7 +12,7 @@ services:
     environment:
       - LLM_MODEL_SPEC=${LLM_MODEL_SPEC:-https://huggingface.co/lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF@q3_k_l}
       - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3-coder-30b-a3b-instruct}
-      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-32768}
+      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-98304}
       - LLM_PARALLEL=${LLM_PARALLEL:-1}
       - LLM_GPU_OFFLOAD=${LLM_GPU_OFFLOAD:-0.45}
       - LLM_GPU_STRICT_VRAM_CAP=${LLM_GPU_STRICT_VRAM_CAP:-true}
@@ -37,6 +38,43 @@ services:
       retries: 10
       start_period: 30s
 
+  strata:
+    profiles: ["strata"]
+    image: ghcr.io/niko1221/strata:${STRATA_TAG:-latest-cuda13}
+    container_name: local-ai-strata
+    restart: unless-stopped
+    shm_size: 2gb
+    stop_grace_period: 120s
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "127.0.0.1:${LLM_PORT:-1234}:8080"
+    environment:
+      - FAMILY=${STRATA_FAMILY:-qwen36}
+      - MODEL=${STRATA_MODEL:-UD-Q4_K_XL}
+      - CONTEXT=${STRATA_CONTEXT:-56k}
+      - PARALLEL=${STRATA_PARALLEL:-1}
+      - KV=${STRATA_KV:-int8}
+      - VISION=${STRATA_VISION:-off}
+      - DRAFTING=${STRATA_DRAFTING:-auto}
+      - DRAFT_VOCAB=${STRATA_DRAFT_VOCAB:-en}
+      - API_KEY=${STRATA_API_KEY:-strata-local-dev}
+      - STRATA_BIND=0.0.0.0
+      - PORT=8080
+    volumes:
+      - strata-data:/data
+    networks:
+      - ai-dev-net
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
   ide:
     build:
       context: ./ide
@@ -44,15 +82,19 @@ services:
     container_name: local-ai-ide
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${IDE_PORT:-8080}:8080"
+      - "127.0.0.1:${IDE_PORT:-8080}:18080"
     environment:
-      - LLM_BASE_URL=http://lmstudio:1234
-      - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3-coder-30b-a3b-instruct}
+      - LLM_PROVIDER=${LLM_PROVIDER:-openai}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://strata:8080/v1}
+      - LLM_API_KEY=${STRATA_API_KEY:-strata-local-dev}
+      - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3.6-35b-a3b-ud-q4_k_xl}
+      - VSCODE_PROXY_URI=http://localhost:${IDE_PORT:-8080}/proxy/{{port}}
     volumes:
       - ${WORKSPACE_SOURCE:-workspace-data}:/home/coder/workspace
       - code-server-data:/home/coder/.local/share/code-server
       - code-server-config:/home/coder/.config/code-server
       - cline-data:/home/coder/.cline
+      - maven-repo:/home/coder/.m2
     networks:
       - ai-dev-net
 
@@ -62,7 +104,9 @@ networks:
 
 volumes:
   lmstudio-models:
+  strata-data:
   workspace-data:
   code-server-data:
   code-server-config:
   cline-data:
+  maven-repo:

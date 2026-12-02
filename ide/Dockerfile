@@ -40,22 +40,24 @@ ENV JAVA_HOME=/usr/lib/jvm/temurin-25-jdk-amd64
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 
 COPY settings.json /etc/skel-ide/settings.json
+COPY skills /etc/skel-ide/skills
 COPY seed_cline.py /usr/local/bin/seed_cline.py
 COPY entrypoint.sh /usr/local/bin/ide-entrypoint.sh
 RUN sed -i 's/\r$//' /etc/skel-ide/settings.json /usr/local/bin/seed_cline.py /usr/local/bin/ide-entrypoint.sh \
+    && find /etc/skel-ide/skills -type f -exec sed -i 's/\r$//' {} + \
     && chmod +x /usr/local/bin/seed_cline.py /usr/local/bin/ide-entrypoint.sh
 
 USER coder
 WORKDIR /home/coder/workspace
 
-# Ensure Cline data directory exists with coder ownership for named volume initialization
-RUN mkdir -p /home/coder/.cline/data
+# Ensure Cline and Maven data directories exist with coder ownership for named volume initialization
+RUN mkdir -p /home/coder/.cline/data /home/coder/.m2
 
 # Pre-install Cline and Java extensions from Open VSX
 RUN code-server --install-extension saoudrizwan.claude-dev \
     && code-server --install-extension redhat.java \
     && code-server --install-extension vscjava.vscode-java-debug
 
-EXPOSE 8080
+EXPOSE 18080
 
 ENTRYPOINT ["/usr/local/bin/ide-entrypoint.sh"]

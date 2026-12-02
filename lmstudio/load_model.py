@@ -101,6 +101,7 @@ def load_via_sdk(model_key: str) -> bool:
         client.llm.load_new_instance(
             model_key,
             instance_identifier=MODEL_ID,
+            ttl=None,
             config=config,
         )
         print(f"[load_model] SDK load succeeded for '{MODEL_ID}'.", flush=True)
