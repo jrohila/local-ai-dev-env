@@ -8,6 +8,7 @@ import pathlib
 USER_DIR = pathlib.Path("/home/coder/.local/share/code-server/User")
 CHAT_MODELS_PATH = USER_DIR / "chatLanguageModels.json"
 SETTINGS_PATH = USER_DIR / "settings.json"
+MCP_PATH = USER_DIR / "mcp.json"
 
 LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "openai").strip().lower()
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "http://strata:8080/v1").strip()
@@ -37,6 +38,7 @@ DEFAULT_CHAT_SETTINGS = {
     "github.copilot.chat.reasoningEffortOverride": "none",
     "chat.permissions.default": "autoApprove",
     "chat.tools.global.autoApprove": True,
+    "chat.agent.maxRequests": 200,
 }
 
 
@@ -135,6 +137,48 @@ def main() -> None:
         print("[seed_copilot] Existing chatLanguageModels.json already up to date.", flush=True)
 
     sync_settings()
+    sync_mcp()
+
+
+def sync_mcp() -> None:
+    """Idempotently seed Playwright and Context7 MCP servers in mcp.json."""
+    config = {"servers": {}}
+    if MCP_PATH.exists():
+        try:
+            parsed = json.loads(MCP_PATH.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                config = parsed
+        except Exception:
+            pass
+
+    servers = config.get("servers")
+    if not isinstance(servers, dict):
+        servers = {}
+        config["servers"] = servers
+
+    desired = {
+        "playwright": {
+            "type": "stdio",
+            "command": "playwright-mcp",
+            "args": ["--headless"],
+        },
+        "context7": {
+            "type": "stdio",
+            "command": "context7-mcp",
+        },
+    }
+
+    changed = False
+    for name, entry in desired.items():
+        if name not in servers or (name == "playwright" and servers[name].get("command") == "mcp-server-playwright"):
+            servers[name] = entry
+            changed = True
+
+    if changed or not MCP_PATH.exists():
+        MCP_PATH.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+        print(f"[seed_copilot] Synced MCP servers in {MCP_PATH}", flush=True)
+    else:
+        print("[seed_copilot] Existing mcp.json already up to date.", flush=True)
 
 
 def sync_settings() -> None:

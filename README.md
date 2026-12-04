@@ -1,12 +1,19 @@
 # Local Agentic Coding Environment
 
 A turnkey Docker Compose stack for local agentic coding featuring dynamic model switching on a single 12 GB GPU:
+
+## Motivation & Hardware Scaling
+This project exists to **prove that local agentic development works on modest consumer hardware** (like a single 12 GB RTX 5070) before investing in expensive GPUs:
+- **Validate the workflow first:** End-to-end full-stack coding (Java/Spring Boot + React, tool calling, planning, debugging) works today with `Qwen3.5-9B` (fast interactive tier) and `Qwen3.6-35B-A3B` (heavy/overnight tier).
+- **Upgrading hardware is purely a speed multiplier:** Once you've proven the workflow fits how you build, moving to a 24 GB+ GPU (or multiple GPUs) simply gives you faster tokens/sec, larger contexts, and zero-swap residency for 30B+ models—without changing your IDE, skills, or proxy setup.
+
+## What's Included
 - **VS Code Web (`code-server`)** at [http://localhost:8080](http://localhost:8080) (passwordless, bound to `127.0.0.1`, workspace trust disabled, running internally on port `18080` so `8080`, `3000`, and `5173` inside the container are free for your apps)
 - **Live Startup Loading Gate (`wait_for_ready.py`)**: Serves a live status page on [http://localhost:8080](http://localhost:8080) (polling every 5s) until `ai-proxy` reports that the active LLM backend is loaded and ready, then hands off to `code-server` automatically
 - **Unified `ai-proxy` (`local-ai-proxy`)** at `http://ai-proxy:8080/v1` (and `http://localhost:1234/v1` on the host): Inspects the `"model"` field on incoming OpenAI-compatible requests and automatically swaps between:
   - **Default / Fast Daytime (`lmstudio`)**: **`Qwen3.5-9B`** (`unsloth/Qwen3.5-9B-GGUF@q4_k_m`, 7.50 GB) at **`64k` (`65,536`) context**, 100% resident in 12 GB VRAM (`q8_0` KV cache, flash attention)
   - **Heavy / Overnight (`strata`)**: **`Qwen3.6-35B-A3B`** (`ghcr.io/niko1221/strata:latest-cuda13`) at **`56k` (`57,344`) context** (`int8` KV cache, MTP speculative decoding, tiered across 12 GB VRAM + host RAM)
-- **Built-in GitHub Copilot Chat (`copilot-chat` in `code-server`)**: Pre-configured via BYOK under a single **`Local AI (ai-proxy)`** provider (`chatLanguageModels.json`) with both **`qwen3.5-9b (LM Studio)`** and **`qwen3.6-35b-a3b-ud-q4_k_xl (Strata)`** selectable from the model dropdown (15% compaction headroom + `reasoning_effort: "none"` default)
+- **Built-in GitHub Copilot Chat (`copilot-chat` in `code-server`)**: Pre-configured via BYOK under a single **`Local AI (ai-proxy)`** provider (`chatLanguageModels.json`) with both **`qwen3.5-9b (LM Studio)`** and **`qwen3.6-35b-a3b-ud-q4_k_xl (Strata)`** selectable from the model dropdown (15% compaction headroom, `reasoning_effort: "none"` default, `chat.agent.maxRequests: 200`, and pre-installed **Playwright** + **Context7** MCP servers in `mcp.json`)
 - **Cline (`saoudrizwan.claude-dev`)**: Pre-installed and pre-configured (`openai` provider → `http://ai-proxy:8080/v1`, auto-approval, auto-condense, onboarding & promo banners dismissed)
 - **Toolchain**: **Java 25 (Eclipse Temurin JDK 25)** + **Apache Maven 3.9.9** (persistent `/home/coder/.m2`), **Node.js 22** + **npm**, Python 3, Git, **RTK (`rtk-ai/rtk`)** for compressed CLI output, and C/C++ build tools
 - **Shared Global Skills & Instructions**:

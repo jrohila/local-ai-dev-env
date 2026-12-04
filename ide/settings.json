@@ -30,5 +30,6 @@
   "chat.utilitySmallModel": "customendpoint/qwen3.6-35b-a3b-ud-q4_k_xl",
   "github.copilot.chat.reasoningEffortOverride": "none",
   "chat.permissions.default": "autoApprove",
-  "chat.tools.global.autoApprove": true
+  "chat.tools.global.autoApprove": true,
+  "chat.agent.maxRequests": 200
 }

@@ -140,8 +140,8 @@ def main() -> int:
         return 0
 
     model_key = get_installed_model_key()
-    if not load_via_sdk(model_key):
-        load_via_cli(model_key)
+    # Use `lms load --parallel <N>` so LM Studio does not default to parallel=4 (which splits context)
+    load_via_cli(model_key)
     return 0
 
 
