@@ -58,7 +58,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture and d
   - `STRATA_TAG`: Defaults to `latest-cuda13` (NVIDIA RTX 20/30/40/50 on Windows WSL2 or Linux; Strata also publishes AMD ROCm and Intel Arc images for Linux hosts).
   - `STRATA_CONTEXT`: `56k` (`57,344` tokens, `int8` KV cache, `parallel=1`).
 - **Workspace Storage (`WORKSPACE_SOURCE`)**:
-  - Defaults to the `workspace-data` Docker volume; can be set to a host path outside `Documents` (e.g. `C:/dev/workspace`).
+  - Defaults to `./workspace` on the host for direct access to your project files (can also be set to `workspace-data` or another path like `C:/dev/workspace`).
 
 ---
 

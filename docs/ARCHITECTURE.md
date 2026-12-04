@@ -15,7 +15,7 @@ flowchart LR
     LMS --> GPU["NVIDIA RTX 5070 (12 GB VRAM)"]
     STRATA --> GPU
     STRATA --> RAM["Host / WSL2 RAM (~47 GiB)\nTiered MoE Experts"]
-    Gate --- WS[("workspace-data\n/home/coder/workspace")]
+    Gate --- WS[("./workspace (host bind mount)\n/home/coder/workspace")]
     Gate --- ClineVol[("cline-data\n/home/coder/.cline")]
     Gate --- M2Vol[("maven-repo\n/home/coder/.m2")]
     LMS --- LmsVol[("lmstudio-models\n/root/.lmstudio/models")]
@@ -49,7 +49,7 @@ flowchart LR
 
 ### 5. Passwordless IDE, Workspace Trust, and Windows Volume Handling
 - **Decision**: Run `code-server` with `--auth none` on `127.0.0.1:8080` and disable workspace trust prompts (`"security.workspace.trust.enabled": false`).
-- **Windows Bind-Mount Workaround**: `WORKSPACE_SOURCE` defaults to the persistent `workspace-data` named volume to avoid Windows Docker Desktop `Access is denied` errors inside `Documents`.
+- **Host Bind Mount Default**: `WORKSPACE_SOURCE` defaults to `./workspace` so all generated projects are directly accessible on the host (configurable to `workspace-data` or another path in `.env` if Docker Desktop restricts bind-mounting on a given host).
 
 ### 6. Java 25, Maven, and Node.js 22 Toolchain
 - **Decision**: Pre-install **Eclipse Temurin JDK 25**, **Apache Maven 3.9.9**, `redhat.java`, `vscjava.vscode-java-debug`, **Node.js 22**, and Python 3 in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), with `/home/coder/.m2` persisted via `maven-repo`.
