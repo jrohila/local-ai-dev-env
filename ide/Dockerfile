@@ -13,14 +13,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fd-find \
     git \
     gnupg \
+    iproute2 \
     jq \
+    lsof \
+    net-tools \
     openssh-client \
     python3 \
     python3-pip \
     python3-venv \
     ripgrep \
     sqlite3 \
+    tree \
+    unzip \
     wget \
+    zip \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Eclipse Temurin 25 JDK + Maven
@@ -41,11 +47,16 @@ ENV PATH="${JAVA_HOME}/bin:${PATH}"
 
 COPY settings.json /etc/skel-ide/settings.json
 COPY skills /etc/skel-ide/skills
+COPY rules /etc/skel-ide/rules
+COPY copilot-instructions /etc/skel-ide/copilot-instructions
 COPY seed_cline.py /usr/local/bin/seed_cline.py
+COPY seed_copilot.py /usr/local/bin/seed_copilot.py
+COPY copilot_auth_proxy.py /usr/local/bin/copilot_auth_proxy.py
+COPY wait_for_ready.py /usr/local/bin/wait_for_ready.py
 COPY entrypoint.sh /usr/local/bin/ide-entrypoint.sh
-RUN sed -i 's/\r$//' /etc/skel-ide/settings.json /usr/local/bin/seed_cline.py /usr/local/bin/ide-entrypoint.sh \
-    && find /etc/skel-ide/skills -type f -exec sed -i 's/\r$//' {} + \
-    && chmod +x /usr/local/bin/seed_cline.py /usr/local/bin/ide-entrypoint.sh
+RUN sed -i 's/\r$//' /etc/skel-ide/settings.json /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/ide-entrypoint.sh \
+    && find /etc/skel-ide/skills /etc/skel-ide/rules /etc/skel-ide/copilot-instructions -type f -exec sed -i 's/\r$//' {} + \
+    && chmod +x /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/ide-entrypoint.sh
 
 USER coder
 WORKDIR /home/coder/workspace

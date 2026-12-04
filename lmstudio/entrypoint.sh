@@ -3,6 +3,14 @@ set -euo pipefail
 
 export PATH="/root/.lmstudio/bin:${PATH}"
 
+INIT_MARKER="/root/.lmstudio/models/.boot_initialized"
+if [ "${IDLE_ON_FIRST_BOOT:-false}" = "true" ] && [ ! -f "${INIT_MARKER}" ]; then
+  mkdir -p /root/.lmstudio/models
+  touch "${INIT_MARKER}"
+  echo "[lmstudio] First-boot standby complete; exiting so strata keeps the GPU until lmstudio is requested."
+  exit 0
+fi
+
 cleanup() {
   echo "[lmstudio] Shutting down LM Studio daemon..."
   lms daemon down >/dev/null 2>&1 || true
@@ -25,6 +33,8 @@ HAS_MODEL=$(python3 - <<'PY'
 import json, os, subprocess
 spec = os.environ.get("LLM_MODEL_SPEC", "")
 quant = spec.split("@")[-1].lower() if "@" in spec else ""
+repo_part = spec.split("@")[0].rstrip("/").split("/")[-1].lower()
+needle = repo_part.removesuffix("-gguf")
 try:
     models = json.loads(subprocess.check_output(["lms", "ls", "--json"], text=True))
 except Exception:
@@ -34,7 +44,7 @@ for m in models if isinstance(models, list) else []:
     if m.get("type") == "embedding":
         continue
     blob = json.dumps(m).lower()
-    if "qwen3-coder" in blob and (not quant or quant in blob):
+    if (not needle or needle in blob) and (not quant or quant in blob):
         found = True
         break
 print("1" if found else "0")

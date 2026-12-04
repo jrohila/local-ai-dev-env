@@ -12,12 +12,12 @@ import requests
 API_BASE = "http://127.0.0.1:1234"
 MODEL_SPEC = os.environ.get(
     "LLM_MODEL_SPEC",
-    "https://huggingface.co/lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF@q3_k_l",
+    "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF@q4_k_m",
 )
-MODEL_ID = os.environ.get("LLM_MODEL_ID", "qwen3-coder-30b-a3b-instruct")
-CONTEXT_LENGTH = int(os.environ.get("LLM_CONTEXT_LENGTH", "32768"))
+MODEL_ID = os.environ.get("LLM_MODEL_ID", "qwen3.5-9b")
+CONTEXT_LENGTH = int(os.environ.get("LLM_CONTEXT_LENGTH", "65536"))
 PARALLEL_SLOTS = int(os.environ.get("LLM_PARALLEL", "1"))
-GPU_OFFLOAD = os.environ.get("LLM_GPU_OFFLOAD", "0.60")
+GPU_OFFLOAD = os.environ.get("LLM_GPU_OFFLOAD", "1.0")
 GPU_STRICT_VRAM_CAP = os.environ.get("LLM_GPU_STRICT_VRAM_CAP", "true").lower() == "true"
 FLASH_ATTENTION = os.environ.get("LLM_FLASH_ATTENTION", "true").lower() == "true"
 KV_CACHE_QUANT = os.environ.get("LLM_KV_CACHE_QUANT", "q8_0")
@@ -53,15 +53,17 @@ def is_model_loaded() -> bool:
 
 
 def get_installed_model_key() -> str:
-    """Resolve the downloaded model key matching MODEL_SPEC's quantization."""
+    """Resolve the downloaded model key matching MODEL_SPEC's name and quantization."""
     target_quant = MODEL_SPEC.split("@")[-1].lower() if "@" in MODEL_SPEC else ""
+    repo_part = MODEL_SPEC.split("@")[0].rstrip("/").split("/")[-1].lower()
+    needle = repo_part.removesuffix("-gguf") or MODEL_ID.lower()
     try:
         out = subprocess.check_output(["lms", "ls", "--json"], text=True)
         models = json.loads(out)
         if isinstance(models, list):
             candidates = [
                 m for m in models
-                if m.get("type") != "embedding" and "qwen3-coder" in json.dumps(m).lower()
+                if m.get("type") != "embedding" and needle in json.dumps(m).lower()
             ]
             if target_quant:
                 for m in candidates:

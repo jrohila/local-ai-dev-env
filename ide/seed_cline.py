@@ -73,6 +73,7 @@ def main() -> None:
         "isNewUser": False,
         "__vscodeMigrationVersion": 3,
         "__openAiBaseUrlV1Migrated": True,
+        "telemetrySetting": "disabled",
     }
     for k, v in base_flags.items():
         if existing.get(k) != v:

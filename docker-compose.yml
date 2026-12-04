@@ -1,20 +1,18 @@
 services:
   lmstudio:
-    profiles: ["lmstudio"]
     build:
       context: ./lmstudio
       dockerfile: Dockerfile
     container_name: local-ai-lmstudio
-    restart: unless-stopped
+    restart: "no"
     shm_size: 4gb
-    ports:
-      - "127.0.0.1:${LLM_PORT:-1234}:1234"
     environment:
-      - LLM_MODEL_SPEC=${LLM_MODEL_SPEC:-https://huggingface.co/lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF@q3_k_l}
-      - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3-coder-30b-a3b-instruct}
-      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-98304}
+      - IDLE_ON_FIRST_BOOT=${IDLE_ON_FIRST_BOOT:-false}
+      - LLM_MODEL_SPEC=${LLM_MODEL_SPEC:-https://huggingface.co/unsloth/Qwen3.5-9B-GGUF@q4_k_m}
+      - LLM_MODEL_ID=${LMSTUDIO_MODEL_ID:-qwen3.5-9b}
+      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-65536}
       - LLM_PARALLEL=${LLM_PARALLEL:-1}
-      - LLM_GPU_OFFLOAD=${LLM_GPU_OFFLOAD:-0.45}
+      - LLM_GPU_OFFLOAD=${LLM_GPU_OFFLOAD:-1.0}
       - LLM_GPU_STRICT_VRAM_CAP=${LLM_GPU_STRICT_VRAM_CAP:-true}
       - LLM_FLASH_ATTENTION=${LLM_FLASH_ATTENTION:-true}
       - LLM_KV_CACHE_QUANT=${LLM_KV_CACHE_QUANT:-q8_0}
@@ -39,21 +37,20 @@ services:
       start_period: 30s
 
   strata:
-    profiles: ["strata"]
     image: ghcr.io/niko1221/strata:${STRATA_TAG:-latest-cuda13}
     container_name: local-ai-strata
-    restart: unless-stopped
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c", "if [ ! -f /data/.strata_standby_ok ] && [ \"$${STRATA_STANDBY:-true}\" = \"true\" ]; then touch /data/.strata_standby_ok; echo '[strata] Standby on first boot; lmstudio is default.'; exit 0; fi; exec /usr/bin/tini -- /opt/strata/entrypoint.sh run"]
     shm_size: 2gb
     stop_grace_period: 120s
     ulimits:
       memlock:
         soft: -1
         hard: -1
-    ports:
-      - "127.0.0.1:${LLM_PORT:-1234}:8080"
     environment:
-      - FAMILY=${STRATA_FAMILY:-qwen36}
-      - MODEL=${STRATA_MODEL:-UD-Q4_K_XL}
+      - FAMILY=${STRATA_FAMILY-qwen36}
+      - MODEL=${STRATA_MODEL-UD-Q4_K_XL}
+      - MODEL_PATH=${STRATA_MODEL_PATH:-}
       - CONTEXT=${STRATA_CONTEXT:-56k}
       - PARALLEL=${STRATA_PARALLEL:-1}
       - KV=${STRATA_KV:-int8}
@@ -75,6 +72,27 @@ services:
               count: 1
               capabilities: [gpu]
 
+  ai-proxy:
+    build:
+      context: ./switcher
+      dockerfile: Dockerfile
+    container_name: local-ai-proxy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${LLM_PORT:-1234}:8080"
+    environment:
+      - DEFAULT_BACKEND=${DEFAULT_BACKEND:-lmstudio}
+      - STRATA_API_KEY=${STRATA_API_KEY:-strata-local-dev}
+      - STRATA_MODEL_ID=${STRATA_MODEL_ID:-qwen3.6-35b-a3b-ud-q4_k_xl}
+      - LMSTUDIO_MODEL_ID=${LMSTUDIO_MODEL_ID:-qwen3.5-9b}
+      - STRATA_CONTAINER=local-ai-strata
+      - LMSTUDIO_CONTAINER=local-ai-lmstudio
+      - SWITCH_TIMEOUT_SEC=${SWITCH_TIMEOUT_SEC:-300}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - ai-dev-net
+
   ide:
     build:
       context: ./ide
@@ -85,9 +103,14 @@ services:
       - "127.0.0.1:${IDE_PORT:-8080}:18080"
     environment:
       - LLM_PROVIDER=${LLM_PROVIDER:-openai}
-      - LLM_BASE_URL=${LLM_BASE_URL:-http://strata:8080/v1}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://ai-proxy:8080/v1}
       - LLM_API_KEY=${STRATA_API_KEY:-strata-local-dev}
-      - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3.6-35b-a3b-ud-q4_k_xl}
+      - DEFAULT_BACKEND=${DEFAULT_BACKEND:-lmstudio}
+      - LLM_MODEL_ID=${LLM_MODEL_ID:-qwen3.5-9b}
+      - STRATA_MODEL_ID=${STRATA_MODEL_ID:-qwen3.6-35b-a3b-ud-q4_k_xl}
+      - LMSTUDIO_MODEL_ID=${LMSTUDIO_MODEL_ID:-qwen3.5-9b}
+      - STRATA_CONTEXT=${STRATA_CONTEXT:-56k}
+      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-65536}
       - VSCODE_PROXY_URI=http://localhost:${IDE_PORT:-8080}/proxy/{{port}}
     volumes:
       - ${WORKSPACE_SOURCE:-workspace-data}:/home/coder/workspace

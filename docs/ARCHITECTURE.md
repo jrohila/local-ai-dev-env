@@ -48,17 +48,20 @@ flowchart LR
 - **Decision**: Pre-install **Eclipse Temurin JDK 25** (`25.0.5.1`), **Apache Maven 3.9.9**, `redhat.java`, and `vscjava.vscode-java-debug` in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), alongside Node.js 22 LTS, Python 3, Git, and C/C++ build tools.
 - **Persistence**: Persist `/home/coder/.m2` via the `maven-repo` Docker volume so Maven dependencies survive container rebuilds.
 
-### 6. Automated Cline Pre-Configuration (`globalState.json` & `secrets.json`)
-- **Discovery**: Cline `v4.1.28` stores its state in `/home/coder/.cline/data/globalState.json` and API keys in `/home/coder/.cline/data/secrets.json` (not VS Code's `state.vscdb`).
-- **Decision**: [ide/seed_cline.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_cline.py) idempotently syncs `/home/coder/.cline/data/globalState.json` and `secrets.json` (persisted via `cline-data` volume) from `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL_ID`, and configures:
+### 6. Automated Cline & Built-in Copilot Chat Pre-Configuration
+- **Cline (`globalState.json` & `secrets.json`)**: Cline `v4.1.28` stores its state in `/home/coder/.cline/data/globalState.json` and API keys in `/home/coder/.cline/data/secrets.json` (not VS Code's `state.vscdb`). [ide/seed_cline.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_cline.py) idempotently syncs these files (persisted via `cline-data` volume) from `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL_ID`, and configures:
   - `welcomeViewCompleted: true`, `isNewUser: false` (skips onboarding)
   - `dismissedBanners` containing `cline-pass-home-promo-v2` (hides ClinePass promo)
   - `autoApprovalSettings` (all read/edit/command/browser/MCP actions enabled) + `yoloModeToggled: true`
   - `useAutoCondense: true` (auto-compacts long conversations)
+- **Built-in Copilot Chat (`chatLanguageModels.json`)**: `code-server` `4.146.0` (VS Code `1.146.0`) bundles `copilot-chat@0.74.0` as a built-in extension (`/usr/lib/code-server/lib/vscode/extensions/copilot`), supporting BYOK (`customendpoint`) without GitHub sign-in for Chat, Edit, and Agent modes. [ide/seed_copilot.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_copilot.py) idempotently upserts the managed `"Local AI (Strata)"` / `"Local AI (LM Studio)"` entry in `/home/coder/.local/share/code-server/User/chatLanguageModels.json` (persisted via `code-server-data`) while preserving any user-added models. Note that inline ghost-text completions still require a GitHub login, and `PARALLEL=1` serializes concurrent requests across Cline and Copilot Chat.
 
 ### 7. Web Service Preview via `code-server` Proxy & Opinionated Global Skills
 - **Decision**: Use `code-server`'s built-in `/proxy/<port>/` and `/absproxy/<port>/` routes instead of mapping extra host ports or running a virtual desktop:
   - Added `--skip-auth-preflight` to `code-server` and `VSCODE_PROXY_URI=http://localhost:8080/proxy/{{port}}`.
-  - Baked opinionated global Cline skills into [ide/skills/](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/skills/) (synced non-destructively to `/home/coder/.cline/skills/` on boot):
+  - Baked opinionated global Cline skills into [ide/skills/](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/skills/) (synced non-destructively to `/home/coder/.cline/skills/` on boot; auto-activated or invoked via `/<skill-name>`):
     - `code-server-web-preview`: Port `18080` reserved for `code-server`; use `/proxy/8080/` for backends/relative static apps and `base: '/absproxy/<port>/'` for SPAs.
     - `java-maven`: Java 25 `<maven.compiler.release>25</maven.compiler.release>`, `mvn -B`, `./mvnw` preference, and `http://localhost:8080/proxy/8080/`.
+    - `planning-with-files`: Compact single-file `.planning/task_plan.md` workflow (`<80` lines, 2-Action Rule, 3-Strike Error Protocol, auto-condense recovery) tuned for `32k`–`56k` context windows and `Qwen3.6-35B-A3B`.
+    - On-demand slash skills: `grill-me`, `spec-plan`, `debug`, `review`, `handoff`, `retro`.
+  - Baked a minimal global Cline rule ([ide/rules/planning.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/rules/planning.md), synced to `/home/coder/.cline/rules/` on boot) to reliably trigger `planning-with-files` on 3+ step tasks and resume `.planning/task_plan.md` if present.

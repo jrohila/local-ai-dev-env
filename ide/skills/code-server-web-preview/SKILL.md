@@ -42,5 +42,15 @@ Use **relative paths** (`./style.css`, `./app.js`, `./api/...` or `../proxy/8080
   ```
   Preview URL: `http://localhost:8080/absproxy/3000/`
 
+- **Create React App (`react-scripts`)**:
+  Add to `.env`:
+  ```env
+  PUBLIC_URL=/absproxy/3000
+  WDS_SOCKET_PATH=/absproxy/3000/ws
+  WDS_SOCKET_PORT=8080
+  ```
+  If using `react-router-dom`, set `<BrowserRouter basename="/absproxy/3000">` (once at root).
+  Preview URL: `http://localhost:8080/absproxy/3000/`
+
 ## Always Print the Preview URL
 Whenever you start a backend or frontend server, print the exact clickable URL (`http://localhost:8080/proxy/<port>/` or `http://localhost:8080/absproxy/<port>/`) for the user.
