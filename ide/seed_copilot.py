@@ -160,7 +160,7 @@ def sync_mcp() -> None:
         "playwright": {
             "type": "stdio",
             "command": "playwright-mcp",
-            "args": ["--headless"],
+            "args": ["--headless", "--no-sandbox"],
         },
         "context7": {
             "type": "stdio",
@@ -170,7 +170,13 @@ def sync_mcp() -> None:
 
     changed = False
     for name, entry in desired.items():
-        if name not in servers or (name == "playwright" and servers[name].get("command") == "mcp-server-playwright"):
+        if name not in servers or (
+            name == "playwright"
+            and (
+                servers[name].get("command") == "mcp-server-playwright"
+                or "--no-sandbox" not in (servers[name].get("args") or [])
+            )
+        ):
             servers[name] = entry
             changed = True
 
