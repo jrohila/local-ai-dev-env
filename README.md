@@ -8,7 +8,7 @@ A turnkey Docker Compose stack for local agentic coding featuring dynamic model 
   - **Heavy / Overnight (`strata`)**: **`Qwen3.6-35B-A3B`** (`ghcr.io/niko1221/strata:latest-cuda13`) at **`56k` (`57,344`) context** (`int8` KV cache, MTP speculative decoding, tiered across 12 GB VRAM + host RAM)
 - **Built-in GitHub Copilot Chat (`copilot-chat` in `code-server`)**: Pre-configured via BYOK under a single **`Local AI (ai-proxy)`** provider (`chatLanguageModels.json`) with both **`qwen3.5-9b (LM Studio)`** and **`qwen3.6-35b-a3b-ud-q4_k_xl (Strata)`** selectable from the model dropdown (15% compaction headroom + `reasoning_effort: "none"` default)
 - **Cline (`saoudrizwan.claude-dev`)**: Pre-installed and pre-configured (`openai` provider → `http://ai-proxy:8080/v1`, auto-approval, auto-condense, onboarding & promo banners dismissed)
-- **Toolchain**: **Java 25 (Eclipse Temurin JDK 25)** + **Apache Maven 3.9.9** (persistent `/home/coder/.m2`), **Node.js 22** + **npm**, Python 3, Git, and C/C++ build tools
+- **Toolchain**: **Java 25 (Eclipse Temurin JDK 25)** + **Apache Maven 3.9.9** (persistent `/home/coder/.m2`), **Node.js 22** + **npm**, Python 3, Git, **RTK (`rtk-ai/rtk`)** for compressed CLI output, and C/C++ build tools
 - **Shared Global Skills & Instructions**:
   - Synced to both **Cline** (`/home/coder/.cline/skills/`) and **Copilot Chat** (`/home/coder/.copilot/skills/`): `code-server-web-preview`, `react-frontend`, `java-maven`, `planning-with-files`, `/grill-me`, `/spec-plan`, `/debug`, `/review`, `/handoff`, `/retro`
   - Always-applied global Copilot instructions (`/home/coder/.copilot/instructions/environment.instructions.md`) + Cline planning rule (`/home/coder/.cline/rules/planning.md`)
@@ -78,10 +78,12 @@ docker compose logs -f ai-proxy
 docker compose exec lmstudio nvidia-smi
 docker compose exec strata nvidia-smi
 
-# Check Java 25, Maven, Node.js, and installed VS Code extensions
+# Check Java 25, Maven, Node.js, RTK, and installed VS Code extensions
 docker compose exec ide java -version
 docker compose exec ide mvn -version
 docker compose exec ide node -v
+docker compose exec ide rtk --version
+docker compose exec ide rtk gain
 docker compose exec ide code-server --list-extensions
 
 # Stop containers (keeps models, workspace, Cline state, and .m2 cache)

@@ -15,3 +15,4 @@ You are running inside a `code-server` Docker container (`code-server` itself li
   - **Create React App (`react-scripts`)**: set `PUBLIC_URL=/absproxy/3000`, `WDS_SOCKET_PATH=/absproxy/3000/ws`, and `WDS_SOCKET_PORT=8080` (e.g. in `.env` or the `start` script), and `basename="/absproxy/3000"` on `<BrowserRouter>` if using `react-router-dom`.
 - **Java / Maven**: Eclipse Temurin JDK 25 and Maven 3.9.9 are pre-installed; use `<maven.compiler.release>25</maven.compiler.release>` and non-interactive `mvn -B`.
 - **Preview URLs for the User**: Always print **`http://localhost:8080/...`** (host port `8080`), never internal port `18080`—and for React/SPAs always print **`http://localhost:8080/absproxy/<port>/`** (not `/proxy/<port>/`).
+- **Token-Efficient CLI (`rtk`)**: Prefix verbose terminal commands (`git`, `mvn`, `npm`, test runners, `cat`/`grep`) with `rtk` (e.g. `rtk git status`, `rtk mvn -B test`, `rtk npm run build`) to compress output and save context tokens.

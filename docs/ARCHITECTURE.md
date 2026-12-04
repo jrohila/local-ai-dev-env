@@ -51,8 +51,9 @@ flowchart LR
 - **Decision**: Run `code-server` with `--auth none` on `127.0.0.1:8080` and disable workspace trust prompts (`"security.workspace.trust.enabled": false`).
 - **Host Bind Mount Default**: `WORKSPACE_SOURCE` defaults to `./workspace` so all generated projects are directly accessible on the host (configurable to `workspace-data` or another path in `.env` if Docker Desktop restricts bind-mounting on a given host).
 
-### 6. Java 25, Maven, and Node.js 22 Toolchain
-- **Decision**: Pre-install **Eclipse Temurin JDK 25**, **Apache Maven 3.9.9**, `redhat.java`, `vscjava.vscode-java-debug`, **Node.js 22**, and Python 3 in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), with `/home/coder/.m2` persisted via `maven-repo`.
+### 6. Java 25, Maven, Node.js 22, and RTK Toolchain
+- **Decision**: Pre-install **Eclipse Temurin JDK 25**, **Apache Maven 3.9.9**, `redhat.java`, `vscjava.vscode-java-debug`, **Node.js 22**, Python 3, and **RTK (`rtk-ai/rtk`)** (`/usr/local/bin/rtk`) in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), with `/home/coder/.m2` persisted via `maven-repo`.
+- **Token Compression (`rtk`)**: Copilot Chat is instructed via `environment.instructions.md` to prefix verbose terminal commands (`git`, `mvn`, `npm`, test runners, `ls`/`grep`) with `rtk` so noisy output is compressed inside `local-ai-ide` before entering the LLM prompt (`rtk gain` reports cumulative savings).
 
 ### 7. Automated Cline & Copilot Chat Pre-Configuration
 - **Cline**: [ide/seed_cline.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_cline.py) syncs `/home/coder/.cline/data/globalState.json` and `secrets.json` (`openai` provider → `http://ai-proxy:8080/v1`, auto-approval, auto-condense, onboarding/promo dismissed).

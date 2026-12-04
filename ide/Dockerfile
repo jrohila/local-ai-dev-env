@@ -37,10 +37,13 @@ RUN mkdir -p /etc/apt/keyrings \
     && apt-get install -y --no-install-recommends temurin-25-jdk maven \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js 22 LTS
+# Install Node.js 22 LTS + RTK (Rust Token Killer)
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
     && apt-get install -y --no-install-recommends nodejs \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh \
+    && mv /root/.local/bin/rtk /usr/local/bin/rtk \
+    && rtk --version
 
 ENV JAVA_HOME=/usr/lib/jvm/temurin-25-jdk-amd64
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
