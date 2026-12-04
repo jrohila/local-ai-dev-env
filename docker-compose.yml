@@ -111,6 +111,7 @@ services:
       - LMSTUDIO_MODEL_ID=${LMSTUDIO_MODEL_ID:-qwen3.5-9b}
       - STRATA_CONTEXT=${STRATA_CONTEXT:-56k}
       - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH:-65536}
+      - NODE_OPTIONS=--max-old-space-size=6144
       - VSCODE_PROXY_URI=http://localhost:${IDE_PORT:-8080}/proxy/{{port}}
     volumes:
       - ${WORKSPACE_SOURCE:-workspace-data}:/home/coder/workspace
