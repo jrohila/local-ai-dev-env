@@ -8,13 +8,17 @@ This document records the architecture, configuration, and key engineering decis
 
 ```mermaid
 flowchart LR
-    Browser["Browser on Windows Host\nhttp://localhost:8080\n(No Password)"] --> IDE["ide container (local-ai-ide)\ncode-server (:18080 internal) + Cline v4.1.28\nJava 25, Maven 3.9.9, Node 22, Python 3"]
-    IDE -->|"OpenAI-compatible API\nhttp://strata:8080/v1"| STRATA["strata container (local-ai-strata)\nNiko1221/Strata (cuda13)\nQwen3.6-35B-A3B (UD-Q4_K_XL)\n56K Context, int8 KV, MTP"]
-    STRATA --> GPU["NVIDIA RTX 5070 (12 GB VRAM)\nHot Experts + KV Cache + Attention"]
-    STRATA --> RAM["Host / WSL2 RAM (~47 GiB)\nRemaining MoE Experts"]
-    IDE --- WS[("workspace-data\n/home/coder/workspace")]
-    IDE --- ClineVol[("cline-data\n/home/coder/.cline")]
-    IDE --- M2Vol[("maven-repo\n/home/coder/.m2")]
+    Browser["Browser on Windows Host\nhttp://localhost:8080\n(No Password)"] --> Gate["ide: wait_for_ready.py -> code-server (:18080)\nCline + Copilot Chat + Java 25 + Maven + Node 22"]
+    Gate -->|"OpenAI-compatible API\nhttp://ai-proxy:8080/v1"| Proxy["ai-proxy container (local-ai-proxy)\nDynamic Model-Based Router (:8080)\n(/var/run/docker.sock)"]
+    Proxy -->|"qwen3.5-9b (Default)"| LMS["lmstudio container (local-ai-lmstudio)\nQwen3.5-9B (Q4_K_M, 64K Context)\n100% in 12 GB VRAM"]
+    Proxy -->|"qwen3.6-35b-a3b (On-Demand)"| STRATA["strata container (local-ai-strata)\nNiko1221/Strata (cuda13)\nQwen3.6-35B-A3B (56K Context, int8 KV, MTP)"]
+    LMS --> GPU["NVIDIA RTX 5070 (12 GB VRAM)"]
+    STRATA --> GPU
+    STRATA --> RAM["Host / WSL2 RAM (~47 GiB)\nTiered MoE Experts"]
+    Gate --- WS[("workspace-data\n/home/coder/workspace")]
+    Gate --- ClineVol[("cline-data\n/home/coder/.cline")]
+    Gate --- M2Vol[("maven-repo\n/home/coder/.m2")]
+    LMS --- LmsVol[("lmstudio-models\n/root/.lmstudio/models")]
     STRATA --- StrataVol[("strata-data\n/data (Weights + MTP)")]
 ```
 
@@ -22,46 +26,39 @@ flowchart LR
 
 ## Key Decisions
 
-### 1. Modular Two-Service Docker Compose Stack with Profiles
-- **Decision**: Separate `ide` (`code-server` + dev tools + Cline) from the inference backend on a private bridge network (`ai-dev-net`), with host ports bound strictly to `127.0.0.1` (`8080` for IDE, `1234` for LLM API).
-- **Profiles**: `COMPOSE_PROFILES=strata` is the default; an optional `lmstudio` profile remains available in [docker-compose.yml](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/docker-compose.yml).
-- **Rationale**: Rebuilding or upgrading the IDE, Java tools, or Cline skills never interrupts or re-downloads model weights, and loopback bindings keep passwordless `code-server` inaccessible from the LAN.
+### 1. Turnkey Unified `ai-proxy` with Dynamic Model-Based Switching
+- **Problem**: On a 12 GB RTX 5070, `Qwen3.6-35B-A3B` uses ~11.6 GiB VRAM and `Qwen3.5-9B` (`64k` context) uses ~8 GiB VRAM, so both cannot stay loaded simultaneously. Requiring manual `docker compose stop/up` commands breaks the IDE UX.
+- **Decision**: Introduce `local-ai-proxy` ([switcher/switcher.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/switcher/switcher.py)) as a single OpenAI-compatible gateway (`http://ai-proxy:8080/v1` and `127.0.0.1:1234`):
+  - `GET /v1/models` advertises both `qwen3.5-9b` and `qwen3.6-35b-a3b-ud-q4_k_xl`.
+  - `POST /v1/chat/completions` inspects the JSON `"model"` field, acquires `_SWAP_LOCK`, stops the inactive container if needed, starts the target container, polls readiness, and streams the response (`600s` timeout, quiet `BrokenPipeError` handling on client disconnects).
+- **Security Isolation**: `/var/run/docker.sock` is mounted **only** into `local-ai-proxy` (never inside `local-ai-ide` where AI agents run shell commands), and `ai-proxy` hardcodes the two allowed container names (`local-ai-lmstudio`, `local-ai-strata`).
+- **Turnkey Startup**: `lmstudio` (`qwen3.5-9b`) is the default backend (`DEFAULT_BACKEND=lmstudio`). `strata` uses a first-boot standby marker (`/data/.strata_standby_ok`) and `_reconcile_startup_backends()` stops any non-default backend if both boot together on subsequent `docker compose up` runs.
 
-### 2. Strata Inference Engine (`ghcr.io/niko1221/strata:latest-cuda13`) + `Qwen3.6-35B-A3B`
-- **Evolution**:
-  - Initially used headless LM Studio (`llmster`) with `Qwen3-Coder-30B-A3B-Instruct`: `Q4_K_M` (18.63 GB) spilled into Windows Shared GPU Memory (`2.8 tok/s`); `Q3_K_L` + SDK `flash_attention` + `q8_0` KV cache reached `16.6–17.0 tok/s`; `UD-IQ2_XXS` (10.33 GB) reached `33.9 tok/s` at 2-bit precision.
-  - Switched default backend to **Strata** (`Niko1221/Strata`) serving **`Qwen3.6-35B-A3B` (`UD-Q4_K_XL`, 22.9 GB, 4-bit Unsloth Dynamic + MTP speculative decoding)**.
-- **Why `UD-Q4_K_XL` over `Qwen3.8-Flash-Next` (125B)**: `Qwen3.8-Flash-Next` requires ~70–110 GB for standard quants, whereas 4-bit `Qwen3.6-35B-A3B` (22.9 GB) fits completely inside the host's ~47 GiB Docker RAM + 12 GB RTX 5070 VRAM with zero SSD thrashing.
-- **Context Sizing (`56k`)**: `64k` (`65536`) required `2.93 GiB` KV cache vs `2.81 GiB` free VRAM (`62464` max fit). Setting `STRATA_CONTEXT=56k` (`57344`), `PARALLEL=1`, `KV=int8`, `VISION=off`, and `DRAFTING=auto` fits cleanly (`11,616 / 12,227 MiB` VRAM).
-- **Verified Performance**: **`40.5 tok/s`** decode speed with clean OpenAI `tool_calls` parsing (`id: "qwen3.6-35b-a3b-ud-q4_k_xl"`).
-- **Platform Note**: On Windows Docker Desktop, GPU passthrough via WSL2 supports NVIDIA (`cuda13`); Strata also publishes AMD ROCm (`rocm-*`) and Intel Arc (`sycl`) images for Linux hosts.
+### 2. Two-Tier Model Strategy (`Qwen3.5-9B` Default + `Qwen3.6-35B-A3B` Heavy)
+- **Fast Daytime Default (`lmstudio` + `Qwen3.5-9B` `Q4_K_M`)**: Fits 100% inside 12 GB VRAM (`~7,986 / 12,227 MiB` at `65536` context with `flash_attention` and `q8_0` KV cache) for low-latency interactive coding.
+  - Note: LM Studio's `/v1/models` lists its built-in `text-embedding-nomic-embed-text-v1.5` even before any LLM loads, and `/api/v0/models` can report `state: "loading"` even when `lms ps` is `IDLE`. `ai-proxy` checks `/api/v0/models` for a non-embedding model with `state == "loaded"` or `loaded_context_length` set.
+- **Heavy / Overnight Tier (`strata` + `Qwen3.6-35B-A3B`)**: Tiers hot experts + KV cache in 12 GB VRAM and remaining experts in host/WSL2 RAM (`56k` context, `int8` KV cache, `VISION=off`, `DRAFTING=auto`).
 
-### 3. Moving `code-server` to Internal Port `18080`
-- **Problem**: `code-server` originally listened on internal port `8080`, causing Spring Boot / web apps (and AI agents killing stuck `8080` processes) to collide with or terminate `code-server`.
-- **Decision**: Moved `code-server` to internal port **`18080`** ([ide/entrypoint.sh](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/entrypoint.sh), [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile)) while keeping host mapping `127.0.0.1:8080->18080` in [docker-compose.yml](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/docker-compose.yml). Infrastructure tools should use high ports (`18000+`) so standard app ports (`8080`, `3000`, `5173`) remain free.
+### 3. Live IDE Loading / Readiness Gate (`wait_for_ready.py`)
+- **Problem**: Opening `http://localhost:8080` while LM Studio is downloading or loading weights leads to `400 No models loaded` or premature timeouts in Copilot Chat.
+- **Decision**: [ide/wait_for_ready.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/wait_for_ready.py) holds port `18080` before `code-server` starts whenever neither backend is ready, serving a dark-mode status page (polling `/health` every 5s) and handing off `:18080` to `code-server` + reloading the browser tab automatically once ready.
 
-### 4. Passwordless IDE, Workspace Trust, and Windows Volume Handling
-- **Decision**: Run `code-server` with `--auth none` on `127.0.0.1:8080` and disable workspace trust prompts (`"security.workspace.trust.enabled": false` in [ide/settings.json](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/settings.json)).
-- **Windows Bind-Mount Workaround**: Docker Desktop on Windows returned `Access is denied` when bind-mounting `./workspace` inside `C:\Users\...\Documents`. `WORKSPACE_SOURCE` defaults to the persistent `workspace-data` named volume (configurable in `.env` to a non-`Documents` host path if desired).
+### 4. Moving `code-server` to Internal Port `18080` & Extension Host Stability
+- **Port Isolation**: `code-server` listens on internal port **`18080`** ([ide/entrypoint.sh](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/entrypoint.sh)) with host mapping `127.0.0.1:8080->18080`, leaving `8080`, `3000`, and `5173` free for Spring Boot and React/Vite apps.
+- **Extension Host OOM Prevention**: Excluded `**/node_modules/**`, `**/target/**`, and `.git/objects/**` via `files.watcherExclude` and `search.exclude` in [ide/settings.json](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/settings.json), and set `NODE_OPTIONS=--max-old-space-size=6144` in [docker-compose.yml](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/docker-compose.yml).
 
-### 5. Java 25 & Maven Toolchain
-- **Decision**: Pre-install **Eclipse Temurin JDK 25** (`25.0.5.1`), **Apache Maven 3.9.9**, `redhat.java`, and `vscjava.vscode-java-debug` in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), alongside Node.js 22 LTS, Python 3, Git, and C/C++ build tools.
-- **Persistence**: Persist `/home/coder/.m2` via the `maven-repo` Docker volume so Maven dependencies survive container rebuilds.
+### 5. Passwordless IDE, Workspace Trust, and Windows Volume Handling
+- **Decision**: Run `code-server` with `--auth none` on `127.0.0.1:8080` and disable workspace trust prompts (`"security.workspace.trust.enabled": false`).
+- **Windows Bind-Mount Workaround**: `WORKSPACE_SOURCE` defaults to the persistent `workspace-data` named volume to avoid Windows Docker Desktop `Access is denied` errors inside `Documents`.
 
-### 6. Automated Cline & Built-in Copilot Chat Pre-Configuration
-- **Cline (`globalState.json` & `secrets.json`)**: Cline `v4.1.28` stores its state in `/home/coder/.cline/data/globalState.json` and API keys in `/home/coder/.cline/data/secrets.json` (not VS Code's `state.vscdb`). [ide/seed_cline.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_cline.py) idempotently syncs these files (persisted via `cline-data` volume) from `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, and `LLM_MODEL_ID`, and configures:
-  - `welcomeViewCompleted: true`, `isNewUser: false` (skips onboarding)
-  - `dismissedBanners` containing `cline-pass-home-promo-v2` (hides ClinePass promo)
-  - `autoApprovalSettings` (all read/edit/command/browser/MCP actions enabled) + `yoloModeToggled: true`
-  - `useAutoCondense: true` (auto-compacts long conversations)
-- **Built-in Copilot Chat (`chatLanguageModels.json`)**: `code-server` `4.146.0` (VS Code `1.146.0`) bundles `copilot-chat@0.74.0` as a built-in extension (`/usr/lib/code-server/lib/vscode/extensions/copilot`), supporting BYOK (`customendpoint`) without GitHub sign-in for Chat, Edit, and Agent modes. [ide/seed_copilot.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_copilot.py) idempotently upserts the managed `"Local AI (Strata)"` / `"Local AI (LM Studio)"` entry in `/home/coder/.local/share/code-server/User/chatLanguageModels.json` (persisted via `code-server-data`) while preserving any user-added models. Note that inline ghost-text completions still require a GitHub login, and `PARALLEL=1` serializes concurrent requests across Cline and Copilot Chat.
+### 6. Java 25, Maven, and Node.js 22 Toolchain
+- **Decision**: Pre-install **Eclipse Temurin JDK 25**, **Apache Maven 3.9.9**, `redhat.java`, `vscjava.vscode-java-debug`, **Node.js 22**, and Python 3 in [ide/Dockerfile](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/Dockerfile), with `/home/coder/.m2` persisted via `maven-repo`.
 
-### 7. Web Service Preview via `code-server` Proxy & Opinionated Global Skills
-- **Decision**: Use `code-server`'s built-in `/proxy/<port>/` and `/absproxy/<port>/` routes instead of mapping extra host ports or running a virtual desktop:
-  - Added `--skip-auth-preflight` to `code-server` and `VSCODE_PROXY_URI=http://localhost:8080/proxy/{{port}}`.
-  - Baked opinionated global Cline skills into [ide/skills/](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/skills/) (synced non-destructively to `/home/coder/.cline/skills/` on boot; auto-activated or invoked via `/<skill-name>`):
-    - `code-server-web-preview`: Port `18080` reserved for `code-server`; use `/proxy/8080/` for backends/relative static apps and `base: '/absproxy/<port>/'` for SPAs.
-    - `java-maven`: Java 25 `<maven.compiler.release>25</maven.compiler.release>`, `mvn -B`, `./mvnw` preference, and `http://localhost:8080/proxy/8080/`.
-    - `planning-with-files`: Compact single-file `.planning/task_plan.md` workflow (`<80` lines, 2-Action Rule, 3-Strike Error Protocol, auto-condense recovery) tuned for `32k`–`56k` context windows and `Qwen3.6-35B-A3B`.
-    - On-demand slash skills: `grill-me`, `spec-plan`, `debug`, `review`, `handoff`, `retro`.
-  - Baked a minimal global Cline rule ([ide/rules/planning.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/rules/planning.md), synced to `/home/coder/.cline/rules/` on boot) to reliably trigger `planning-with-files` on 3+ step tasks and resume `.planning/task_plan.md` if present.
+### 7. Automated Cline & Copilot Chat Pre-Configuration
+- **Cline**: [ide/seed_cline.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_cline.py) syncs `/home/coder/.cline/data/globalState.json` and `secrets.json` (`openai` provider → `http://ai-proxy:8080/v1`, auto-approval, auto-condense, onboarding/promo dismissed).
+- **Copilot Chat (`chatLanguageModels.json`)**: [ide/seed_copilot.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/seed_copilot.py) registers a single **`Local AI (ai-proxy)`** provider group containing both `qwen3.5-9b (LM Studio)` and `qwen3.6-35b-a3b-ud-q4_k_xl (Strata)` routed through [ide/copilot_auth_proxy.py](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/copilot_auth_proxy.py) (`127.0.0.1:18081` → `http://ai-proxy:8080/v1`).
+- **Compaction Safety Margin**: `seed_copilot.py` reports `int(context_window * 0.85)` to Copilot Chat (`55,705` for `64k` LM Studio, `48,742` for `56k` Strata) so Copilot triggers history summarization before hitting the backend's hard context limit.
+
+### 8. Full-Stack Preview Proxy & Shared Skills / Instructions
+- **Web Preview**: Backend APIs use `/proxy/<port>/`; SPAs use `/absproxy/<port>/` (with `base` for Vite, `basePath` for Next.js, or `PUBLIC_URL`, `WDS_SOCKET_PATH`, `WDS_SOCKET_PORT`, and single `<BrowserRouter basename="...">` + `<Link>` for Create React App). Frontend-to-backend API calls use same-origin `/proxy/<backend-port>/...` (never `http://localhost:8080/...`).
+- **Shared Skills & Instructions**: [ide/entrypoint.sh](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/entrypoint.sh) syncs [ide/skills/](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/skills/) (including `code-server-web-preview`, `react-frontend`, `java-maven`, `planning-with-files`, etc.) to both `/home/coder/.cline/skills/` and `/home/coder/.copilot/skills/`, syncs [ide/copilot-instructions/environment.instructions.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/copilot-instructions/environment.instructions.md) to `/home/coder/.copilot/instructions/`, and syncs [ide/rules/planning.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/rules/planning.md) to `/home/coder/.cline/rules/`.
