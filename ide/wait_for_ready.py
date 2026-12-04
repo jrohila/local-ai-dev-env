@@ -127,7 +127,9 @@ def fetch_health() -> dict:
         default_name = data.get("default_backend", "lmstudio")
         backends = data.get("backends", {})
         default_info = backends.get(default_name, {})
-        ready = bool(data.get("default_ready", False))
+        ready = bool(data.get("default_ready", False)) or any(
+            bool(info.get("ready")) for info in backends.values() if isinstance(info, dict)
+        )
         if ready:
             msg = f"{default_name} ({default_info.get('model', '')}) is ready."
         elif default_info.get("running"):

@@ -70,7 +70,7 @@ class AuthProxyHandler(http.server.BaseHTTPRequestHandler):
             headers["Content-Length"] = str(len(body))
 
         conn_cls = http.client.HTTPSConnection if UPSTREAM_SCHEME == "https" else http.client.HTTPConnection
-        conn = conn_cls(UPSTREAM_HOST, UPSTREAM_PORT, timeout=300)
+        conn = conn_cls(UPSTREAM_HOST, UPSTREAM_PORT, timeout=600)
         try:
             conn.request(self.command, self.path, body=body, headers=headers)
             resp = conn.getresponse()
@@ -102,13 +102,18 @@ class AuthProxyHandler(http.server.BaseHTTPRequestHandler):
             if is_chunked:
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as exc:
-            err = str(exc).encode("utf-8", errors="replace")
-            self.send_response(502)
-            self.send_header("Content-Type", "text/plain")
-            self.send_header("Content-Length", str(len(err)))
-            self.end_headers()
-            self.wfile.write(err)
+            try:
+                err = str(exc).encode("utf-8", errors="replace")
+                self.send_response(502)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
         finally:
             conn.close()
 

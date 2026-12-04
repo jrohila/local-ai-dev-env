@@ -254,7 +254,7 @@ class AIProxyHandler(http.server.BaseHTTPRequestHandler):
         if body is not None:
             headers["Content-Length"] = str(len(body))
 
-        conn = http.client.HTTPConnection(cfg["host"], cfg["port"], timeout=300)
+        conn = http.client.HTTPConnection(cfg["host"], cfg["port"], timeout=600)
         try:
             try:
                 conn.request(self.command, self.path, body=body, headers=headers)
@@ -267,7 +267,7 @@ class AIProxyHandler(http.server.BaseHTTPRequestHandler):
                 if status != 200:
                     self._send_json(status, err_payload)
                     return
-                conn = http.client.HTTPConnection(cfg["host"], cfg["port"], timeout=300)
+                conn = http.client.HTTPConnection(cfg["host"], cfg["port"], timeout=600)
                 conn.request(self.command, self.path, body=body, headers=headers)
                 resp = conn.getresponse()
 
@@ -298,8 +298,13 @@ class AIProxyHandler(http.server.BaseHTTPRequestHandler):
             if is_chunked:
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as exc:
-            self._send_json(502, {"error": f"Upstream '{target}' error: {exc}"})
+            try:
+                self._send_json(502, {"error": f"Upstream '{target}' error: {exc}"})
+            except (BrokenPipeError, ConnectionResetError):
+                pass
         finally:
             conn.close()
 
