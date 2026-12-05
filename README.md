@@ -6,9 +6,11 @@ A Docker Compose setup for running AI coding agents locally on a single 12 GB GP
 
 ## Why this exists
 
-Most guides for local AI coding assume you have a 24 GB or 48 GB GPU, or multiple cards. This project is here to show that you can run a real coding agent workflow on modest consumer hardware, like a single 12 GB RTX 5070, before spending money on bigger GPUs.
+In local agentic coding, the main problem is often not just having a big GPU or a good model. The real problem is having a usable working environment and an agentic workflow that actually works day to day.
 
-The idea is simple: validate the workflow first. If you can already plan, write code, run tests, and debug full-stack apps locally with smaller models, upgrading your hardware later just makes everything faster. Your editor, prompts, skills, and proxy setup stay the same.
+To solve that, this project uses VS Code and GitHub Copilot Chat as the agent harness. If you already know how to use VS Code and Copilot, you can test right away whether local models are good enough for your own projects. Once you can see how the workflow feels on modest hardware (like a single 12 GB RTX 5070), the decision becomes straightforward on price and quality: is it better for you to keep paying per token for remote models, or to run locally and invest in faster hardware?
+
+Running models locally also forces a constant tradeoff between speed and capability. You can speed things up by using a smaller model or dropping to a lower quantization, but if you push precision too low, the model starts breaking tool calls and stops being useful. Instead of picking one compromise for every task, this setup gives you two models: a fast 9B model for quick interactive coding, and a 35B Mixture-of-Experts (MoE) model that only activates a subset of its weights per token. The 35B model is slower, but it keeps tool calling and reasoning solid when the smaller model is not enough.
 
 ## How it works
 
