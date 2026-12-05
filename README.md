@@ -28,6 +28,12 @@ This stack solves that with three pieces that work together:
    - **Fast daytime model (`Qwen3.5-9B` via LM Studio):** Fits completely inside 12 GB of VRAM, so replies feel snappy for everyday coding, quick edits, and back-and-forth debugging.
    - **Heavy overnight model (`Qwen3.6-35B-A3B` via Strata):** Too large for 12 GB of VRAM on its own, so Strata splits it between your GPU and system RAM. It is slower, which makes it better for harder planning or leaving an agent to work through a bigger task.
 
+### Built for web development
+
+While you can build any kind of software in this container, the environment is web-centric and geared toward basic web development. You use VS Code through your browser, and any web app or API you run inside the container is previewed through your browser too using `/proxy/{PORT}` or `/absproxy/{PORT}`.
+
+Because serving apps through a reverse proxy inside a container has a few quirks, the environment includes a custom [web preview skill](ide/skills/code-server-web-preview/SKILL.md) that teaches the AI how the container is wired up and how to configure routes and base paths automatically. That way, the agent can build and serve working web apps without you having to fix proxy URLs by hand.
+
 ## Why it runs in a container
 
 - **Safety boundary and autonomy:** Coding agents can run terminal commands freely inside the IDE container, so keeping them in a container means they can only see the container and its network connection. They cannot delete your host hard drive or touch your personal files. Because of that safety net, auto-approval is turned on and the max request limit is raised to 200, so the AI can keep running commands, testing, and iterating on tough problems on its own for as long as it needs.
