@@ -63,3 +63,57 @@ flowchart LR
 ### 8. Full-Stack Preview Proxy & Shared Skills / Instructions
 - **Web Preview**: Backend APIs use `/proxy/<port>/`; SPAs use `/absproxy/<port>/` (with `base` for Vite, `basePath` for Next.js, or `PUBLIC_URL`, `WDS_SOCKET_PATH`, `WDS_SOCKET_PORT`, and single `<BrowserRouter basename="...">` + `<Link>` for Create React App). Frontend-to-backend API calls use same-origin `/proxy/<backend-port>/...` (never `http://localhost:8080/...`).
 - **Shared Skills & Instructions**: [ide/entrypoint.sh](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/entrypoint.sh) syncs [ide/skills/](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/skills/) (including `code-server-web-preview`, `react-frontend`, `java-maven`, `planning-with-files`, etc.) to both `/home/coder/.cline/skills/` and `/home/coder/.copilot/skills/`, syncs [ide/copilot-instructions/environment.instructions.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/copilot-instructions/environment.instructions.md) to `/home/coder/.copilot/instructions/`, and syncs [ide/rules/planning.md](file:///c:/Users/Jukka/Documents/GitHub/local-ai-dev-env/ide/rules/planning.md) to `/home/coder/.cline/rules/`.
+
+---
+
+## Configuration & Commands Reference
+
+### Previewing Full-Stack Apps Built Inside the Container
+
+`code-server` runs internally on port `18080`, leaving standard app ports (`8080`, `8081`, `3000`, `5173`) free inside `ide`:
+- **Backend APIs (Spring Boot) / static apps** → `http://localhost:8080/proxy/8080/` (`code-server` strips `/proxy/8080`)
+- **Vite React SPAs** (`base: '/absproxy/5173/'`) → `http://localhost:8080/absproxy/5173/`
+- **Create React App (`react-scripts`)** (`PUBLIC_URL=/absproxy/3000`, `WDS_SOCKET_PATH=/absproxy/3000/ws`, `WDS_SOCKET_PORT=8080`, `<BrowserRouter basename="/absproxy/3000">`) → `http://localhost:8080/absproxy/3000/`
+- **Frontend → Backend API calls**: Use same-origin `/proxy/8080/<path>` (for example `fetch('/proxy/8080/id')`), never `http://localhost:8080/<path>`.
+
+### Tuning & Configuration in `.env`
+
+- **Default Backend (`DEFAULT_BACKEND=lmstudio`)**:
+  - `LLM_MODEL_SPEC`: Defaults to `https://huggingface.co/unsloth/Qwen3.5-9B-GGUF@q4_k_m` (`LMSTUDIO_MODEL_ID=qwen3.5-9b`).
+  - `LLM_CONTEXT_LENGTH`: `65536` (`64k`, `LLM_GPU_OFFLOAD=1.0`, `LLM_KV_CACHE_QUANT=q8_0`).
+- **Heavy / Overnight Backend (`strata`)**:
+  - `STRATA_TAG`: Defaults to `latest-cuda13` (NVIDIA RTX 20/30/40/50 on Windows WSL2 or Linux; Strata also publishes AMD ROCm and Intel Arc images for Linux hosts).
+  - `STRATA_CONTEXT`: `56k` (`57,344` tokens, `int8` KV cache, `parallel=1`).
+- **Workspace Storage (`WORKSPACE_SOURCE`)**:
+  - Defaults to `./workspace` on the host for direct access to your project files (can also be set to `workspace-data` or another path like `C:/dev/workspace`).
+
+### Useful Commands
+
+```bash
+# Check unified ai-proxy health & which backend/model is currently active
+curl http://localhost:1234/health
+curl http://localhost:1234/v1/models
+
+# Follow logs for the active backend or proxy
+docker compose logs -f lmstudio
+docker compose logs -f strata
+docker compose logs -f ai-proxy
+
+# Check GPU memory usage
+docker compose exec lmstudio nvidia-smi
+docker compose exec strata nvidia-smi
+
+# Check Java 25, Maven, Node.js, RTK, and installed VS Code extensions
+docker compose exec ide java -version
+docker compose exec ide mvn -version
+docker compose exec ide node -v
+docker compose exec ide rtk --version
+docker compose exec ide rtk gain
+docker compose exec ide code-server --list-extensions
+
+# Stop containers (keeps models, workspace, Cline state, and .m2 cache)
+docker compose down
+
+# Full wipe including all persistent volumes
+docker compose down -v
+```
