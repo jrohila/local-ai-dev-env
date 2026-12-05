@@ -76,13 +76,20 @@ def load_models_list(path: pathlib.Path) -> list:
     return []
 
 
-def _build_model(model_id: str, display_suffix: str, completions_url: str, context_window: int) -> dict:
+def _build_model(
+    model_id: str,
+    display_suffix: str,
+    completions_url: str,
+    context_window: int,
+    display_name: str | None = None,
+) -> dict:
     # Leave ~15% headroom so Copilot triggers compaction before hitting the backend's hard limit
     effective_window = max(8192, int(context_window * 0.85))
     max_output_tokens = min(8192, max(1024, effective_window // 4))
+    label = display_name or model_id
     return {
         "id": model_id,
-        "name": f"{model_id} ({display_suffix})",
+        "name": f"{label} ({display_suffix})",
         "url": completions_url,
         "toolCalling": True,
         "vision": False,
@@ -103,7 +110,16 @@ def main() -> None:
 
     # Route both models through the single unified ai-proxy provider
     completions_url = f"http://127.0.0.1:{COPILOT_PROXY_PORT}/v1/chat/completions"
-    strata_model = _build_model(STRATA_MODEL_ID, "Strata", completions_url, strata_ctx)
+    strata_display_name = (
+        "qwen3.6-35b-a3b" if STRATA_MODEL_ID == "qwen3.6-35b-a3b-ud-q4_k_xl" else STRATA_MODEL_ID
+    )
+    strata_model = _build_model(
+        STRATA_MODEL_ID,
+        "Strata",
+        completions_url,
+        strata_ctx,
+        display_name=strata_display_name,
+    )
     lmstudio_model = _build_model(LMSTUDIO_MODEL_ID, "LM Studio", completions_url, lmstudio_ctx)
 
     models = (

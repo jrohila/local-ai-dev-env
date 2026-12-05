@@ -2,6 +2,8 @@
 
 A Docker Compose setup for running AI coding agents locally on a single 12 GB GPU.
 
+![VS Code Web at localhost:8080 with Copilot Chat and both local models in the dropdown](docs/images/copilot%20with%20local%20models.png)
+
 ## Why this exists
 
 Most guides for local AI coding assume you have a 24 GB or 48 GB GPU, or multiple cards. This project is here to show that you can run a real coding agent workflow on modest consumer hardware, like a single 12 GB RTX 5070, before spending money on bigger GPUs.
@@ -44,7 +46,7 @@ This stack solves that with three pieces that work together:
    Go to [http://localhost:8080](http://localhost:8080). If the 9B model is still downloading or loading, the page will show its progress and switch into VS Code as soon as it is ready.
 
 3. **Pick a model and start coding:**
-   In Copilot Chat or Cline, choose either `qwen3.5-9b (LM Studio)` for fast interactive work or `qwen3.6-35b-a3b-ud-q4_k_xl (Strata)` for heavier tasks. Switching models in the dropdown handles swapping the containers for you.
+   In Copilot Chat or Cline, choose either `qwen3.5-9b (LM Studio)` for fast interactive work or `qwen3.6-35b-a3b (Strata)` for heavier tasks. Switching models in the dropdown handles swapping the containers for you.
 
    *(Note: Inline ghost-text completions in VS Code still require a GitHub Copilot subscription, and you should avoid running Copilot Chat and Cline requests at the exact same time.)*
 
