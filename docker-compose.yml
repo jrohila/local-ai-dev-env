@@ -99,8 +99,8 @@ services:
       dockerfile: Dockerfile
     container_name: local-ai-ide
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:${IDE_PORT:-8080}:18080"
+    expose:
+      - "18080"
     environment:
       - LLM_PROVIDER=${LLM_PROVIDER:-openai}
       - LLM_BASE_URL=${LLM_BASE_URL:-http://ai-proxy:8080/v1}
@@ -120,6 +120,42 @@ services:
       - code-server-config:/home/coder/.config/code-server
       - cline-data:/home/coder/.cline
       - maven-repo:/home/coder/.m2
+    networks:
+      - ai-dev-net
+
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: local-ai-filebrowser
+    restart: unless-stopped
+    user: "1000:1000"
+    command:
+      - --noauth
+      - --baseurl
+      - /filebrowser
+      - --root
+      - /srv
+      - --address
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --database
+      - /tmp/filebrowser.db
+    volumes:
+      - ${WORKSPACE_SOURCE:-workspace-data}:/srv
+    networks:
+      - ai-dev-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: local-ai-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${IDE_PORT:-8080}:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - ide
+      - filebrowser
     networks:
       - ai-dev-net
 
