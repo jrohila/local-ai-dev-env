@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-venv \
     ripgrep \
+    rsync \
     sqlite3 \
     tree \
     unzip \
@@ -60,16 +61,18 @@ COPY seed_cline.py /usr/local/bin/seed_cline.py
 COPY seed_copilot.py /usr/local/bin/seed_copilot.py
 COPY copilot_auth_proxy.py /usr/local/bin/copilot_auth_proxy.py
 COPY wait_for_ready.py /usr/local/bin/wait_for_ready.py
+COPY sync_workspace.sh /usr/local/bin/sync-to-host
 COPY entrypoint.sh /usr/local/bin/ide-entrypoint.sh
-RUN sed -i 's/\r$//' /etc/skel-ide/settings.json /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/ide-entrypoint.sh \
+RUN sed -i 's/\r$//' /etc/skel-ide/settings.json /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/sync-to-host /usr/local/bin/ide-entrypoint.sh \
     && find /etc/skel-ide/skills /etc/skel-ide/rules /etc/skel-ide/copilot-instructions -type f -exec sed -i 's/\r$//' {} + \
-    && chmod +x /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/ide-entrypoint.sh
+    && chmod +x /usr/local/bin/seed_cline.py /usr/local/bin/seed_copilot.py /usr/local/bin/copilot_auth_proxy.py /usr/local/bin/wait_for_ready.py /usr/local/bin/sync-to-host /usr/local/bin/ide-entrypoint.sh \
+    && ln -sf /usr/local/bin/sync-to-host /usr/local/bin/sync-from-host
 
 USER coder
 WORKDIR /home/coder/workspace
 
-# Ensure Cline and Maven data directories exist with coder ownership for named volume initialization
-RUN mkdir -p /home/coder/.cline/data /home/coder/.m2
+# Ensure workspace, shared, Cline, and Maven data directories exist with coder ownership for named volume initialization
+RUN mkdir -p /home/coder/workspace /home/coder/shared /home/coder/.cline/data /home/coder/.m2
 
 # Pre-install Cline and Java extensions from Open VSX
 RUN code-server --install-extension saoudrizwan.claude-dev \

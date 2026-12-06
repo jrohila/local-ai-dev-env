@@ -114,7 +114,8 @@ services:
       - NODE_OPTIONS=--max-old-space-size=6144
       - VSCODE_PROXY_URI=http://localhost:${IDE_PORT:-8080}/proxy/{{port}}
     volumes:
-      - ${WORKSPACE_SOURCE:-./workspace}:/home/coder/workspace
+      - ${WORKSPACE_SOURCE:-workspace-data}:/home/coder/workspace
+      - ${SHARED_SOURCE:-./shared}:/home/coder/shared
       - code-server-data:/home/coder/.local/share/code-server
       - code-server-config:/home/coder/.config/code-server
       - cline-data:/home/coder/.cline

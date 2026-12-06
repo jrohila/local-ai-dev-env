@@ -11,6 +11,10 @@ You are running inside a `code-server` container where `code-server` itself list
 - Standard app ports like **`8080`**, **`8081`**, **`3000`**, and **`5173`** are all free for your apps.
 - **Never** bind or kill anything on `18080` (reserved for `code-server`).
 - Bind servers to `0.0.0.0` or `127.0.0.1` inside the container.
+- **Never** run a dev server (`npm start`, `npm run dev`, `vite`, `mvn spring-boot:run`) in `sync` mode—start it **once** in `async` mode or detached with `nohup ... > /tmp/server.log 2>&1 < /dev/null &` (never pipe through `tee` in the background).
+- **Always** run checks (`lsof`, `tail`, `curl`, `npm run build`) in `sync` mode—never spawn `async` `sleep 60` loops and never poll `get_terminal_output` in a tight loop. Run `npm run build` (`sync`) to debug compile errors before starting a dev server.
+- To wait for a started server before verifying (`curl`/Playwright), use **one** `sync` poll: `for i in $(seq 1 36); do ss -tln | grep -q :<port> && break; sleep 5; done`.
+- Check `lsof -ti :<port>` before starting: if already running, keep it running for HMR unless a config change requires a restart. To free a port, use `lsof -ti :<port> | xargs -r kill` (never `sudo fuser`). Use `strictPort: true` in Vite so it never silently moves to another port.
 
 ## Proxy URLs & Path Handling
 
